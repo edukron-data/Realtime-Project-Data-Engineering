@@ -1,0 +1,62 @@
+{
+  "name": "PL_Ingest_Source4_CosmosDb",
+  "properties": {
+    "description": "Source 4: Cosmos DB -> Bronze",
+    "parameters": {
+      "collections": { "type": "Array", "defaultValue": ["carts", "wishlists", "notifications"] }
+    },
+    "activities": [
+      {
+        "name": "ForEach_CosmosCollections",
+        "type": "ForEach",
+        "dependsOn": [],
+        "typeProperties": {
+          "items": { "value": "@pipeline().parameters.collections", "type": "Expression" },
+          "activities": [
+            {
+              "name": "Copy_Cosmos_To_Bronze",
+              "type": "Copy",
+              "dependsOn": [],
+              "policy": { "timeout": "0.30:00:00", "retry": 2 },
+              "typeProperties": {
+                "source": {
+                  "type": "CosmosDbSqlApiSource",
+                  "query": "SELECT * FROM c WHERE c._ts > @windowStart",
+                  "additionalColumns": [
+                    { "name": "_collection", "value": { "value": "@item()", "type": "Expression" } }
+                  ]
+                },
+                "sink": { "type": "ParquetSink", "storeSettings": { "type": "AzureBlobStorageWriteSettings" } }
+              },
+              "inputs": [
+                {
+                  "referenceName": "DS_CosmosCollection",
+                  "type": "DatasetReference",
+                  "parameters": { "collectionName": { "value": "@item()", "type": "Expression" } }
+                }
+              ],
+              "outputs": [
+                {
+                  "referenceName": "DS_BlobBronze",
+                  "type": "DatasetReference",
+                  "parameters": { "sourceSystem": "cosmos_db", "entityName": { "value": "@item()", "type": "Expression" } }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "DB_Bronze_Cosmos_Notebook",
+        "type": "DatabricksNotebook",
+        "dependsOn": [{ "activity": "ForEach_CosmosCollections", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "notebookPath": "/Shared/medallion/01_bronze_ingest",
+          "baseParameters": { "source_system": "cosmos_db" }
+        },
+        "linkedServiceName": { "referenceName": "LS_AzureDatabricks", "type": "LinkedServiceReference" }
+      }
+    ],
+    "annotations": ["source-4", "bronze"]
+  }
+}

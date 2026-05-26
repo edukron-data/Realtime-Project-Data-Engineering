@@ -1,0 +1,15 @@
+{
+  "name": "LS_EventHub",
+  "type": "Microsoft.DataFactory/factories/linkedservices",
+  "properties": {
+    "type": "AzureBlobStorage",
+    "typeProperties": {
+      "connectionString": {
+        "type": "AzureKeyVaultSecret",
+        "store": { "referenceName": "LS_AzureKeyVault", "type": "LinkedServiceReference" },
+        "secretName": "EventHubCaptureStorageConnectionString"
+      }
+    },
+    "annotations": ["source-5-event-hub-capture-to-blob"]
+  }
+}

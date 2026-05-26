@@ -1,0 +1,10 @@
+{
+  "name": "LS_AzureKeyVault",
+  "type": "Microsoft.DataFactory/factories/linkedservices",
+  "properties": {
+    "type": "AzureKeyVault",
+    "typeProperties": {
+      "baseUrl": "https://kv-dataflow-medallion.vault.azure.net/"
+    }
+  }
+}

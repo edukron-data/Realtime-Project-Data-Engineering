@@ -1,0 +1,88 @@
+{
+  "name": "PL_Ingest_Source5_EventHub_Realtime",
+  "properties": {
+    "description": "Source 5: Event Hub capture (10 tables, 10k rows, 20 cols) -> Bronze streaming + micro-batch",
+    "parameters": {
+      "tables": {
+        "type": "Array",
+        "defaultValue": [
+          "customers", "orders", "order_items", "products", "inventory",
+          "payments", "shipments", "returns", "reviews", "sessions"
+        ]
+      },
+      "eventHubPath": { "type": "String", "defaultValue": "eventhub_capture" },
+      "microBatchIntervalMinutes": { "type": "Int", "defaultValue": 5 }
+    },
+    "activities": [
+      {
+        "name": "Copy_EventHubCapture_Seed",
+        "type": "Copy",
+        "dependsOn": [],
+        "policy": { "timeout": "1.00:00:00", "retry": 1 },
+        "typeProperties": {
+          "source": {
+            "type": "JsonSource",
+            "storeSettings": { "type": "AzureBlobStorageReadSettings", "recursive": true },
+            "formatSettings": { "type": "JsonReadSettings" }
+          },
+          "sink": {
+            "type": "ParquetSink",
+            "storeSettings": { "type": "AzureBlobStorageWriteSettings" }
+          }
+        },
+        "inputs": [
+          {
+            "referenceName": "DS_BlobLanding",
+            "type": "DatasetReference",
+            "parameters": { "folderPath": "eventhub_capture", "fileName": "*.ndjson" }
+          }
+        ],
+        "outputs": [
+          {
+            "referenceName": "DS_BlobBronze",
+            "type": "DatasetReference",
+            "parameters": { "sourceSystem": "event_hub", "entityName": "realtime_all" }
+          }
+        ]
+      },
+      {
+        "name": "DB_Realtime_Bronze_Stream",
+        "type": "DatabricksNotebook",
+        "dependsOn": [{ "activity": "Copy_EventHubCapture_Seed", "dependencyConditions": ["Succeeded"] }],
+        "policy": { "timeout": "2.00:00:00", "retry": 1 },
+        "typeProperties": {
+          "notebookPath": "/Shared/medallion/02_bronze_realtime_stream",
+          "baseParameters": {
+            "tables": { "value": "@string(pipeline().parameters.tables)", "type": "Expression" },
+            "bronze_path": "bronze/event_hub",
+            "checkpoint_path": "checkpoints/bronze/event_hub",
+            "row_target": "10000",
+            "column_count": "20"
+          }
+        },
+        "linkedServiceName": { "referenceName": "LS_AzureDatabricks", "type": "LinkedServiceReference" }
+      },
+      {
+        "name": "Wait_MicroBatch",
+        "type": "Wait",
+        "dependsOn": [{ "activity": "DB_Realtime_Bronze_Stream", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "waitTimeInSeconds": { "value": "@mul(pipeline().parameters.microBatchIntervalMinutes, 60)", "type": "Expression" }
+        }
+      },
+      {
+        "name": "DB_Realtime_Silver_MicroBatch",
+        "type": "DatabricksNotebook",
+        "dependsOn": [{ "activity": "Wait_MicroBatch", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "notebookPath": "/Shared/medallion/03_silver_realtime_transform",
+          "baseParameters": {
+            "tables": { "value": "@string(pipeline().parameters.tables)", "type": "Expression" }
+          }
+        },
+        "linkedServiceName": { "referenceName": "LS_AzureDatabricks", "type": "LinkedServiceReference" }
+      }
+    ],
+    "annotations": ["source-5", "realtime", "bronze", "silver"]
+  }
+}

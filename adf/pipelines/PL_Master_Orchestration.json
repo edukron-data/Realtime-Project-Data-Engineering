@@ -1,0 +1,125 @@
+{
+  "name": "PL_Master_Orchestration",
+  "properties": {
+    "description": "Master pipeline: parallel ingest from 5 sources -> Silver/Gold",
+    "parameters": {
+      "runRealtime": { "type": "Bool", "defaultValue": true },
+      "processingDate": { "type": "String", "defaultValue": "@{formatDateTime(utcnow(), 'yyyy-MM-dd')}" }
+    },
+    "variables": {
+      "pipelineRunId": { "type": "String", "defaultValue": "" },
+      "overallStatus": { "type": "String", "defaultValue": "Started" }
+    },
+    "activities": [
+      {
+        "name": "Set_RunId",
+        "type": "SetVariable",
+        "dependsOn": [],
+        "typeProperties": {
+          "variableName": "pipelineRunId",
+          "value": { "value": "@pipeline().RunId", "type": "Expression" }
+        }
+      },
+      {
+        "name": "Ingest_Source1_Sql",
+        "type": "ExecutePipeline",
+        "dependsOn": [{ "activity": "Set_RunId", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "pipeline": { "referenceName": "PL_Ingest_Source1_AzureSql", "type": "PipelineReference" },
+          "waitOnCompletion": true
+        }
+      },
+      {
+        "name": "Ingest_Source2_Blob",
+        "type": "ExecutePipeline",
+        "dependsOn": [{ "activity": "Set_RunId", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "pipeline": { "referenceName": "PL_Ingest_Source2_BlobStorage", "type": "PipelineReference" },
+          "waitOnCompletion": true
+        }
+      },
+      {
+        "name": "Ingest_Source3_Rest",
+        "type": "ExecutePipeline",
+        "dependsOn": [{ "activity": "Set_RunId", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "pipeline": { "referenceName": "PL_Ingest_Source3_RestApi", "type": "PipelineReference" },
+          "waitOnCompletion": true
+        }
+      },
+      {
+        "name": "Ingest_Source4_Cosmos",
+        "type": "ExecutePipeline",
+        "dependsOn": [{ "activity": "Set_RunId", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "pipeline": { "referenceName": "PL_Ingest_Source4_CosmosDb", "type": "PipelineReference" },
+          "waitOnCompletion": true
+        }
+      },
+      {
+        "name": "If_RunRealtime",
+        "type": "IfCondition",
+        "dependsOn": [
+          { "activity": "Ingest_Source1_Sql", "dependencyConditions": ["Completed"] },
+          { "activity": "Ingest_Source2_Blob", "dependencyConditions": ["Completed"] },
+          { "activity": "Ingest_Source3_Rest", "dependencyConditions": ["Completed"] },
+          { "activity": "Ingest_Source4_Cosmos", "dependencyConditions": ["Completed"] }
+        ],
+        "typeProperties": {
+          "expression": { "value": "@pipeline().parameters.runRealtime", "type": "Expression" },
+          "ifTrueActivities": [
+            {
+              "name": "Ingest_Source5_Realtime",
+              "type": "ExecutePipeline",
+              "dependsOn": [],
+              "typeProperties": {
+                "pipeline": { "referenceName": "PL_Ingest_Source5_EventHub_Realtime", "type": "PipelineReference" },
+                "waitOnCompletion": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "Medallion_Silver_Gold",
+        "type": "ExecutePipeline",
+        "dependsOn": [
+          { "activity": "If_RunRealtime", "dependencyConditions": ["Succeeded", "Skipped"] }
+        ],
+        "typeProperties": {
+          "pipeline": {
+            "referenceName": "PL_Medallion_Silver_Gold",
+            "type": "PipelineReference"
+          },
+          "waitOnCompletion": true,
+          "parameters": {
+            "processingDate": { "value": "@pipeline().parameters.processingDate", "type": "Expression" }
+          }
+        }
+      },
+      {
+        "name": "Set_OverallStatus_Success",
+        "type": "SetVariable",
+        "dependsOn": [{ "activity": "Medallion_Silver_Gold", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "variableName": "overallStatus",
+          "value": "Succeeded"
+        }
+      },
+      {
+        "name": "Web_Notify_Success",
+        "type": "WebActivity",
+        "dependsOn": [{ "activity": "Set_OverallStatus_Success", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "method": "POST",
+          "url": "https://hooks.example.com/adf-pipeline-complete",
+          "body": {
+            "value": "@json(concat('{\"runId\":\"', variables('pipelineRunId'), '\",\"status\":\"', variables('overallStatus'), '\"}'))",
+            "type": "Expression"
+          }
+        }
+      }
+    ],
+    "annotations": ["master", "medallion", "orchestration"]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "LS_AzureDatabricks",
+  "type": "Microsoft.DataFactory/factories/linkedservices",
+  "properties": {
+    "type": "AzureDatabricks",
+    "typeProperties": {
+      "domain": "https://adb-<workspace-id>.azuredatabricks.net",
+      "authentication": "MSI",
+      "workspaceResourceId": "/subscriptions/<sub>/resourceGroups/rg-dataflow-medallion/providers/Microsoft.Databricks/workspaces/dbw-dataflow-medallion",
+      "existingClusterId": "<CLUSTER_ID>"
+    },
+    "annotations": ["medallion-transforms"]
+  }
+}

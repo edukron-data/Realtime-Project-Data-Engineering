@@ -1,0 +1,73 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "ADF Medallion — linked services, datasets, pipelines, triggers"
+  },
+  "parameters": {
+    "factoryName": { "type": "string", "defaultValue": "adf-medallion-factory" },
+    "storageAccountName": { "type": "string" },
+    "databricksWorkspaceUrl": { "type": "string" },
+    "databricksClusterId": { "type": "string" },
+    "keyVaultBaseUrl": { "type": "string" }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.DataFactory/factories",
+      "apiVersion": "2018-06-01",
+      "name": "[parameters('factoryName')]",
+      "location": "[resourceGroup().location]",
+      "identity": { "type": "SystemAssigned" },
+      "resources": [
+        {
+          "type": "linkedservices",
+          "name": "[concat(parameters('factoryName'), '/LS_AzureBlobStorage')]",
+          "apiVersion": "2018-06-01",
+          "dependsOn": ["[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"],
+          "properties": {
+            "type": "AzureBlobStorage",
+            "typeProperties": {
+              "connectionString": {
+                "type": "AzureKeyVaultSecret",
+                "store": {
+                  "referenceName": "LS_AzureKeyVault",
+                  "type": "LinkedServiceReference"
+                },
+                "secretName": "StorageConnectionString"
+              }
+            }
+          }
+        },
+        {
+          "type": "linkedservices",
+          "name": "[concat(parameters('factoryName'), '/LS_AzureDatabricks')]",
+          "apiVersion": "2018-06-01",
+          "dependsOn": ["[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"],
+          "properties": {
+            "type": "AzureDatabricks",
+            "typeProperties": {
+              "domain": "[parameters('databricksWorkspaceUrl')]",
+              "authentication": "MSI",
+              "existingClusterId": "[parameters('databricksClusterId')]"
+            }
+          }
+        },
+        {
+          "type": "pipelines",
+          "name": "[concat(parameters('factoryName'), '/PL_Master_Orchestration')]",
+          "apiVersion": "2018-06-01",
+          "dependsOn": ["[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"],
+          "properties": {
+            "description": "See adf/pipelines/PL_Master_Orchestration.json — import full JSON via ADF Studio"
+          }
+        }
+      ]
+    }
+  ],
+  "outputs": {
+    "factoryId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.DataFactory/factories', parameters('factoryName'))]"
+    }
+  }
+}

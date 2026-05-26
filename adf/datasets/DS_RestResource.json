@@ -1,0 +1,13 @@
+{
+  "name": "DS_RestResource",
+  "properties": {
+    "linkedServiceName": { "referenceName": "LS_RestApi", "type": "LinkedServiceReference" },
+    "parameters": { "relativeUrl": { "type": "String" } },
+    "type": "RestResource",
+    "typeProperties": {
+      "relativeUrl": { "value": "@dataset().relativeUrl", "type": "Expression" },
+      "requestMethod": "GET"
+    },
+    "schema": []
+  }
+}

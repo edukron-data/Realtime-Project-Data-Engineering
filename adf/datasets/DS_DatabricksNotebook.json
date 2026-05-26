@@ -1,0 +1,10 @@
+{
+  "name": "DS_DatabricksNotebook",
+  "properties": {
+    "linkedServiceName": { "referenceName": "LS_AzureDatabricks", "type": "LinkedServiceReference" },
+    "type": "DatabricksNotebook",
+    "typeProperties": {
+      "notebookPath": "/Shared/medallion/placeholder"
+    }
+  }
+}

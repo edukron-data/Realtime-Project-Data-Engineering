@@ -1,0 +1,24 @@
+{
+  "name": "TR_Tumbling_Realtime",
+  "properties": {
+    "type": "ScheduleTrigger",
+    "typeProperties": {
+      "recurrence": {
+        "frequency": "Minute",
+        "interval": 5,
+        "startTime": "2026-01-01T00:00:00Z",
+        "timeZone": "UTC"
+      }
+    },
+    "pipelines": [
+      {
+        "pipelineReference": {
+          "referenceName": "PL_Ingest_Source5_EventHub_Realtime",
+          "type": "PipelineReference"
+        },
+        "parameters": { "microBatchIntervalMinutes": 5 }
+      }
+    ],
+    "annotations": ["realtime-5min"]
+  }
+}

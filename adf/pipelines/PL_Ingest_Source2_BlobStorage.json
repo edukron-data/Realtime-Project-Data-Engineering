@@ -1,0 +1,79 @@
+{
+  "name": "PL_Ingest_Source2_BlobStorage",
+  "properties": {
+    "description": "Source 2: Blob CSV/JSON/Parquet -> Bronze",
+    "parameters": {
+      "landingFiles": {
+        "type": "Array",
+        "defaultValue": [
+          { "name": "transactions.csv", "format": "DelimitedText" },
+          { "name": "web_events.json", "format": "Json" },
+          { "name": "marketing_leads.parquet", "format": "Parquet" }
+        ]
+      }
+    },
+    "activities": [
+      {
+        "name": "ForEach_LandingFiles",
+        "type": "ForEach",
+        "dependsOn": [],
+        "typeProperties": {
+          "items": { "value": "@pipeline().parameters.landingFiles", "type": "Expression" },
+          "isSequential": false,
+          "activities": [
+            {
+              "name": "Copy_Blob_To_Bronze",
+              "type": "Copy",
+              "dependsOn": [],
+              "policy": { "timeout": "0.30:00:00", "retry": 2 },
+              "typeProperties": {
+                "source": {
+                  "type": "DelimitedTextSource",
+                  "storeSettings": { "type": "AzureBlobStorageReadSettings", "recursive": false },
+                  "formatSettings": { "type": "DelimitedTextReadSettings" }
+                },
+                "sink": {
+                  "type": "ParquetSink",
+                  "storeSettings": { "type": "AzureBlobStorageWriteSettings" },
+                  "formatSettings": { "type": "ParquetWriteSettings" }
+                },
+                "enableStaging": false
+              },
+              "inputs": [
+                {
+                  "referenceName": "DS_BlobLanding",
+                  "type": "DatasetReference",
+                  "parameters": {
+                    "folderPath": "blob",
+                    "fileName": { "value": "@item().name", "type": "Expression" }
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "referenceName": "DS_BlobBronze",
+                  "type": "DatasetReference",
+                  "parameters": {
+                    "sourceSystem": "blob_storage",
+                    "entityName": { "value": "@replace(item().name, '.', '_')", "type": "Expression" }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "DB_Bronze_Blob_Notebook",
+        "type": "DatabricksNotebook",
+        "dependsOn": [{ "activity": "ForEach_LandingFiles", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "notebookPath": "/Shared/medallion/01_bronze_ingest",
+          "baseParameters": { "source_system": "blob_storage", "bronze_path": "bronze/blob_storage" }
+        },
+        "linkedServiceName": { "referenceName": "LS_AzureDatabricks", "type": "LinkedServiceReference" }
+      }
+    ],
+    "annotations": ["source-2", "bronze"]
+  }
+}

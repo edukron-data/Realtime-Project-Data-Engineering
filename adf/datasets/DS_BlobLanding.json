@@ -1,0 +1,19 @@
+{
+  "name": "DS_BlobLanding",
+  "properties": {
+    "linkedServiceName": { "referenceName": "LS_AzureBlobStorage", "type": "LinkedServiceReference" },
+    "parameters": {
+      "folderPath": { "type": "String", "defaultValue": "landing" },
+      "fileName": { "type": "String" }
+    },
+    "type": "Json",
+    "typeProperties": {
+      "location": {
+        "type": "AzureBlobStorageLocation",
+        "folderPath": { "value": "@dataset().folderPath", "type": "Expression" },
+        "fileName": { "value": "@dataset().fileName", "type": "Expression" },
+        "container": "landing"
+      }
+    }
+  }
+}

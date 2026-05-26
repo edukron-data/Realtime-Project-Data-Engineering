@@ -1,0 +1,12 @@
+{
+  "name": "DS_CosmosCollection",
+  "properties": {
+    "linkedServiceName": { "referenceName": "LS_CosmosDb", "type": "LinkedServiceReference" },
+    "parameters": { "collectionName": { "type": "String" } },
+    "type": "CosmosDbSqlApiCollection",
+    "typeProperties": {
+      "collectionName": { "value": "@dataset().collectionName", "type": "Expression" },
+      "databaseName": "ecommerce"
+    }
+  }
+}

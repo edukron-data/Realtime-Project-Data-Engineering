@@ -1,0 +1,22 @@
+{
+  "name": "DS_BlobBronze",
+  "properties": {
+    "linkedServiceName": { "referenceName": "LS_AzureBlobStorage", "type": "LinkedServiceReference" },
+    "parameters": {
+      "sourceSystem": { "type": "String" },
+      "entityName": { "type": "String" }
+    },
+    "type": "Parquet",
+    "typeProperties": {
+      "location": {
+        "type": "AzureBlobStorageLocation",
+        "folderPath": {
+          "value": "@concat('bronze/', dataset().sourceSystem, '/', dataset().entityName, '/', formatDateTime(utcnow(), 'yyyy/MM/dd/HH'))",
+          "type": "Expression"
+        },
+        "fileName": "data.parquet",
+        "container": "medallion"
+      }
+    }
+  }
+}

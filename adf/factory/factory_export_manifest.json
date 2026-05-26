@@ -1,0 +1,40 @@
+{
+  "name": "adf-medallion-factory",
+  "version": "1.0.0",
+  "linkedServices": [
+    "LS_AzureKeyVault",
+    "LS_AzureBlobStorage",
+    "LS_AzureSqlDatabase",
+    "LS_AzureDatabricks",
+    "LS_RestApi",
+    "LS_CosmosDb",
+    "LS_EventHub"
+  ],
+  "datasets": [
+    "DS_BlobLanding",
+    "DS_BlobBronze",
+    "DS_AzureSqlTable",
+    "DS_CosmosCollection",
+    "DS_RestResource",
+    "DS_DatabricksNotebook"
+  ],
+  "pipelines": [
+    "PL_Ingest_Source1_AzureSql",
+    "PL_Ingest_Source2_BlobStorage",
+    "PL_Ingest_Source3_RestApi",
+    "PL_Ingest_Source4_CosmosDb",
+    "PL_Ingest_Source5_EventHub_Realtime",
+    "PL_Medallion_Silver_Gold",
+    "PL_Master_Orchestration"
+  ],
+  "triggers": [
+    "TR_Schedule_Daily_Medallion",
+    "TR_Tumbling_Realtime"
+  ],
+  "importOrder": [
+    "linkedServices",
+    "datasets",
+    "pipelines",
+    "triggers"
+  ]
+}

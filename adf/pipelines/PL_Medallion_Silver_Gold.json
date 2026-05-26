@@ -1,0 +1,52 @@
+{
+  "name": "PL_Medallion_Silver_Gold",
+  "properties": {
+    "description": "Silver cleansing + Gold analytics across all 5 sources",
+    "parameters": {
+      "processingDate": { "type": "String", "defaultValue": "@{formatDateTime(utcnow(), 'yyyy-MM-dd')}" }
+    },
+    "activities": [
+      {
+        "name": "DB_Silver_Transform_All",
+        "type": "DatabricksNotebook",
+        "dependsOn": [],
+        "policy": { "timeout": "2.00:00:00", "retry": 1 },
+        "typeProperties": {
+          "notebookPath": "/Shared/medallion/04_silver_transform_all",
+          "baseParameters": {
+            "processing_date": { "value": "@pipeline().parameters.processingDate", "type": "Expression" },
+            "sources": "azure_sql,blob_storage,rest_api,cosmos_db,event_hub"
+          }
+        },
+        "linkedServiceName": { "referenceName": "LS_AzureDatabricks", "type": "LinkedServiceReference" }
+      },
+      {
+        "name": "DB_Gold_Analytics",
+        "type": "DatabricksNotebook",
+        "dependsOn": [{ "activity": "DB_Silver_Transform_All", "dependencyConditions": ["Succeeded"] }],
+        "policy": { "timeout": "2.00:00:00", "retry": 1 },
+        "typeProperties": {
+          "notebookPath": "/Shared/medallion/05_gold_analytics",
+          "baseParameters": {
+            "processing_date": { "value": "@pipeline().parameters.processingDate", "type": "Expression" }
+          }
+        },
+        "linkedServiceName": { "referenceName": "LS_AzureDatabricks", "type": "LinkedServiceReference" }
+      },
+      {
+        "name": "SP_Update_Gold_Watermark",
+        "type": "SqlServerStoredProcedure",
+        "dependsOn": [{ "activity": "DB_Gold_Analytics", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "storedProcedureName": "[meta].[usp_update_pipeline_watermark]",
+          "storedProcedureParameters": {
+            "pipeline_name": { "value": "PL_Medallion_Silver_Gold", "type": "String" },
+            "last_success_ts": { "value": { "value": "@utcnow()", "type": "Expression" }, "type": "DateTime" }
+          }
+        },
+        "linkedServiceName": { "referenceName": "LS_AzureSqlDatabase", "type": "LinkedServiceReference" }
+      }
+    ],
+    "annotations": ["silver", "gold", "medallion"]
+  }
+}

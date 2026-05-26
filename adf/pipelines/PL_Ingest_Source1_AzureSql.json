@@ -1,0 +1,109 @@
+{
+  "name": "PL_Ingest_Source1_AzureSql",
+  "properties": {
+    "description": "Source 1: Azure SQL -> Bronze (raw parquet, append)",
+    "parameters": {
+      "tables": { "type": "Array", "defaultValue": ["dim_customer", "fact_sales", "dim_product"] },
+      "bronzeBasePath": { "type": "String", "defaultValue": "bronze/sql" }
+    },
+    "variables": {
+      "ingestTimestamp": { "type": "String" },
+      "rowCount": { "type": "String" }
+    },
+    "activities": [
+      {
+        "name": "Set_IngestTimestamp",
+        "type": "SetVariable",
+        "dependsOn": [],
+        "policy": { "timeout": "0.00:05:00", "retry": 0 },
+        "typeProperties": {
+          "variableName": "ingestTimestamp",
+          "value": { "value": "@utcnow()", "type": "Expression" }
+        }
+      },
+      {
+        "name": "ForEach_SqlTables",
+        "type": "ForEach",
+        "dependsOn": [{ "activity": "Set_IngestTimestamp", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "items": { "value": "@pipeline().parameters.tables", "type": "Expression" },
+          "isSequential": false,
+          "batchCount": 3,
+          "activities": [
+            {
+              "name": "Copy_Sql_To_Bronze",
+              "type": "Copy",
+              "dependsOn": [],
+              "policy": { "timeout": "0.30:00:00", "retry": 2, "retryIntervalInSeconds": 30 },
+              "typeProperties": {
+                "source": {
+                  "type": "AzureSqlSource",
+                  "sqlReaderQuery": {
+                    "value": "@concat('SELECT *, ''', variables('ingestTimestamp'), ''' AS _adf_ingest_ts, ''', item(), ''' AS _source_entity FROM dbo.', item())",
+                    "type": "Expression"
+                  },
+                  "partitionOption": "DynamicRange",
+                  "partitionSettings": { "partitionColumnName": "tenant_id", "partitionUpperBound": "50", "partitionLowerBound": "1" }
+                },
+                "sink": {
+                  "type": "ParquetSink",
+                  "storeSettings": {
+                    "type": "AzureBlobStorageWriteSettings",
+                    "copyBehavior": "PreserveHierarchy"
+                  },
+                  "formatSettings": { "type": "ParquetWriteSettings" }
+                },
+                "enableStaging": false,
+                "translator": { "type": "TabularTranslator", "typeConversion": true, "typeConversionSettings": { "allowDataTruncation": true, "treatBooleanAsNumber": false } },
+                "parallelCopies": 4,
+                "dataIntegrationUnits": 8
+              },
+              "inputs": [
+                {
+                  "referenceName": "DS_AzureSqlTable",
+                  "type": "DatasetReference",
+                  "parameters": { "schemaName": "dbo", "tableName": { "value": "@item()", "type": "Expression" } }
+                }
+              ],
+              "outputs": [
+                {
+                  "referenceName": "DS_BlobBronze",
+                  "type": "DatasetReference",
+                  "parameters": {
+                    "sourceSystem": "azure_sql",
+                    "entityName": { "value": "@item()", "type": "Expression" }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Log_Copy_Metrics",
+              "type": "AppendVariable",
+              "dependsOn": [{ "activity": "Copy_Sql_To_Bronze", "dependencyConditions": ["Succeeded"] }],
+              "typeProperties": {
+                "variableName": "rowCount",
+                "value": { "value": "@string(activity('Copy_Sql_To_Bronze').output.rowsCopied)", "type": "Expression" }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "DB_Bronze_Sql_Notebook",
+        "type": "DatabricksNotebook",
+        "dependsOn": [{ "activity": "ForEach_SqlTables", "dependencyConditions": ["Succeeded"] }],
+        "policy": { "timeout": "1.00:00:00", "retry": 1, "retryIntervalInSeconds": 60 },
+        "typeProperties": {
+          "notebookPath": "/Shared/medallion/01_bronze_ingest",
+          "baseParameters": {
+            "source_system": "azure_sql",
+            "bronze_path": { "value": "@pipeline().parameters.bronzeBasePath", "type": "Expression" },
+            "ingest_ts": { "value": "@variables('ingestTimestamp')", "type": "Expression" }
+          }
+        },
+        "linkedServiceName": { "referenceName": "LS_AzureDatabricks", "type": "LinkedServiceReference" }
+      }
+    ],
+    "annotations": ["source-1", "bronze"]
+  }
+}

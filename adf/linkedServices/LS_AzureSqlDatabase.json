@@ -1,0 +1,15 @@
+{
+  "name": "LS_AzureSqlDatabase",
+  "type": "Microsoft.DataFactory/factories/linkedservices",
+  "properties": {
+    "type": "AzureSqlDatabase",
+    "typeProperties": {
+      "connectionString": {
+        "type": "AzureKeyVaultSecret",
+        "store": { "referenceName": "LS_AzureKeyVault", "type": "LinkedServiceReference" },
+        "secretName": "SqlConnectionString"
+      }
+    },
+    "annotations": ["source-1-sql-server"]
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "name": "PL_Ingest_Source3_RestApi",
+  "properties": {
+    "description": "Source 3: REST API -> Bronze (pagination + flatten JSON)",
+    "parameters": {
+      "entities": { "type": "Array", "defaultValue": ["users", "campaigns", "metrics"] }
+    },
+    "activities": [
+      {
+        "name": "ForEach_RestEntities",
+        "type": "ForEach",
+        "dependsOn": [],
+        "typeProperties": {
+          "items": { "value": "@pipeline().parameters.entities", "type": "Expression" },
+          "activities": [
+            {
+              "name": "Web_Get_Entity",
+              "type": "WebActivity",
+              "dependsOn": [],
+              "policy": { "timeout": "0.00:10:00", "retry": 3 },
+              "typeProperties": {
+                "method": "GET",
+                "url": { "value": "@concat('https://api.example.com/v1/', item())", "type": "Expression" },
+                "connectVia": { "referenceName": "AutoResolveIntegrationRuntime", "type": "IntegrationRuntimeReference" }
+              }
+            },
+            {
+              "name": "Copy_Rest_To_Bronze",
+              "type": "Copy",
+              "dependsOn": [{ "activity": "Web_Get_Entity", "dependencyConditions": ["Succeeded"] }],
+              "typeProperties": {
+                "source": {
+                  "type": "RestSource",
+                  "httpRequestTimeout": "00:05:00",
+                  "requestInterval": "00.00:00:00.200",
+                  "requestMethod": "GET",
+                  "paginationRules": {
+                    "supportRFC5988": "true",
+                    "QueryParameters.{offset}": "BODY:$['paging']['nextOffset']",
+                    "EndCondition:$.data": "Empty"
+                  },
+                  "additionalColumns": [
+                    { "name": "_source_entity", "value": { "value": "@item()", "type": "Expression" } },
+                    { "name": "_ingest_ts", "value": { "value": "@utcnow()", "type": "Expression" } }
+                  ]
+                },
+                "sink": { "type": "ParquetSink", "storeSettings": { "type": "AzureBlobStorageWriteSettings" } },
+                "translator": {
+                  "type": "TabularTranslator",
+                  "mappings": [
+                    { "source": { "path": "$['data']" }, "sink": { "name": "payload", "type": "String" } }
+                  ],
+                  "collectionReference": "$['data']"
+                }
+              },
+              "inputs": [
+                {
+                  "referenceName": "DS_RestResource",
+                  "type": "DatasetReference",
+                  "parameters": { "relativeUrl": { "value": "@item()", "type": "Expression" } }
+                }
+              ],
+              "outputs": [
+                {
+                  "referenceName": "DS_BlobBronze",
+                  "type": "DatasetReference",
+                  "parameters": { "sourceSystem": "rest_api", "entityName": { "value": "@item()", "type": "Expression" } }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "DB_Bronze_Rest_Notebook",
+        "type": "DatabricksNotebook",
+        "dependsOn": [{ "activity": "ForEach_RestEntities", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "notebookPath": "/Shared/medallion/01_bronze_ingest",
+          "baseParameters": { "source_system": "rest_api" }
+        },
+        "linkedServiceName": { "referenceName": "LS_AzureDatabricks", "type": "LinkedServiceReference" }
+      }
+    ],
+    "annotations": ["source-3", "bronze"]
+  }
+}
